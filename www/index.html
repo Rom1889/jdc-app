@@ -1499,7 +1499,7 @@ function renderShop(){
         }catch(e){
           console.error("[Achat] échec:", e);
           const detail = (e && (e.message || e.errorMessage || JSON.stringify(e))) || "erreur inconnue";
-          toast("Échec : " + detail.slice(0, 120), 8000);
+          toast(detail === "Achat annulé" ? "Achat annulé" : "Échec : " + detail.slice(0, 220), 10000);
           btn.textContent = original; btn.disabled = false;
           return;
         }

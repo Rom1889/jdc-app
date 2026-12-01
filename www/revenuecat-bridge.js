@@ -32,37 +32,74 @@
     });
   }
 
+  let configured = null; // promesse résolue quand RevenueCat est configuré
+
   async function init(){
     if(!isNative()) return; // rien à faire en navigateur web (mode test local)
-    const Purchases = await getPurchasesPlugin();
-    if(!Purchases){ console.warn("[RCBridge] Plugin Purchases introuvable — vérifie l'installation native."); return; }
-    try{
-      await Purchases.configure({ apiKey: REVENUECAT_API_KEY });
-      const { customerInfo } = await Purchases.getCustomerInfo();
-      await syncFromCustomerInfo(customerInfo);
-    }catch(e){
-      console.error("[RCBridge] échec configure/getCustomerInfo:", e);
-    }
+    if(configured) return configured;
+    configured = (async ()=>{
+      const Purchases = await getPurchasesPlugin();
+      if(!Purchases){ console.warn("[RCBridge] Plugin Purchases introuvable — vérifie l'installation native."); return false; }
+      try{
+        await Purchases.configure({ apiKey: REVENUECAT_API_KEY });
+      }catch(e){
+        console.error("[RCBridge] échec configure:", e);
+        return false;
+      }
+      try{
+        const { customerInfo } = await Purchases.getCustomerInfo();
+        await syncFromCustomerInfo(customerInfo);
+      }catch(e){
+        console.error("[RCBridge] échec getCustomerInfo:", e);
+      }
+      return true;
+    })();
+    return configured;
+  }
+
+  // Message d'erreur lisible à partir d'une erreur RevenueCat/StoreKit
+  function describeError(e){
+    if(!e) return "erreur inconnue";
+    const parts = [];
+    if(e.code !== undefined) parts.push("code " + e.code);
+    if(e.message) parts.push(e.message);
+    const d = e.data || {};
+    if(d.readableErrorCode) parts.push(d.readableErrorCode);
+    if(d.underlyingErrorMessage) parts.push(d.underlyingErrorMessage);
+    return parts.join(" — ") || JSON.stringify(e);
   }
 
   // Lance un vrai achat StoreKit pour le pack demandé.
   async function purchase(packId){
+    await init();
     const Purchases = await getPurchasesPlugin();
     if(!Purchases) throw new Error("Plugin Purchases indisponible");
     const pid = window.PackManager.productId(packId);
-    const { products } = await Purchases.getProducts({ productIdentifiers: [pid] });
-    if(!products || !products.length){
-      throw new Error(`Produit introuvable côté StoreKit : ${pid} (vérifie qu'il est "Ready to Submit" sur App Store Connect et synchronisé dans RevenueCat)`);
+    let product = null;
+    try{
+      const { products } = await Purchases.getProducts({ productIdentifiers: [pid], type: "NON_SUBSCRIPTION" });
+      if(products && products.length) product = products[0];
+    }catch(e){
+      console.warn("[RCBridge] getProducts a échoué:", e);
     }
-    const { customerInfo } = await Purchases.purchaseStoreProduct({
-      product: products[0]
-    });
+    // Si StoreKit n'a rien renvoyé, on tente quand même l'achat par identifiant :
+    // StoreKit renvoie alors une erreur détaillée au lieu d'une liste vide.
+    let customerInfo;
+    try{
+      ({ customerInfo } = await Purchases.purchaseStoreProduct({ product: product || { identifier: pid } }));
+    }catch(e){
+      if(e && (e.userCancelled || (e.data && e.data.userCancelled) || e.code === "1" || e.code === 1)){
+        throw new Error("Achat annulé");
+      }
+      throw new Error((product ? "" : "Produit non renvoyé par StoreKit (" + pid + ") — ") + describeError(e));
+    }
     await syncFromCustomerInfo(customerInfo);
     return true;
   }
 
   // Restaure les achats déjà faits par ce compte Apple (obligatoire côté App Store).
   async function restore(){
+    await init();
     const Purchases = await getPurchasesPlugin();
     if(!Purchases) throw new Error("Plugin Purchases indisponible");
     const { customerInfo } = await Purchases.restorePurchases();

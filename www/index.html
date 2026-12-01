@@ -565,7 +565,9 @@
     <div class="stack" style="margin-top:18px">
       <button id="btnSideRate">⭐ <span id="menuRate">Noter l'app</span></button>
       <button id="btnShowIntro" class="quiet">Revoir l'introduction</button>
+      <button id="btnDiagIap" class="quiet">Vérifier les achats intégrés</button>
     </div>
+    <pre id="diagIapOut" style="display:none;white-space:pre-wrap;font-size:.75rem;color:var(--muted);background:var(--card2);border-radius:12px;padding:10px;margin-top:12px"></pre>
   </div>
   <nav class="tab-bar" aria-label="Navigation principale">
     <button data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.1C1 8.3 3.2 4.5 6.9 4.5c2 0 3.6 1.1 5.1 3 1.5-1.9 3.1-3 5.1-3 3.7 0 5.9 3.8 4.4 7.4C19.5 16.4 12 21 12 21z"/></svg><span class="tab-label">Jouer</span></button>
@@ -1173,6 +1175,15 @@ function setLang(lang){
 }
 // Navigation entre les 4 pages du menu du bas (Jouer/Boutique/Favoris/Réglages) : une vraie page
 // plein écran chacune, pas une fenêtre qui s'ouvre par-dessus — même principe que Home/Setup/Game.
+document.addEventListener("click", async (ev)=>{
+  if(!ev.target.closest || !ev.target.closest("#btnDiagIap")) return;
+  const out = document.getElementById("diagIapOut");
+  out.style.display = "block"; out.textContent = "Vérification en cours…";
+  try{
+    const lines = window.RCBridge ? await window.RCBridge.diagnose() : ["Module d'achat absent"];
+    out.textContent = lines.join("\n");
+  }catch(e){ out.textContent = "Erreur : " + (e && e.message || e); }
+});
 const TOP_SCREENS = {home:"homeScreen", shop:"shopScreen", favorites:"favoritesScreen", settings:"settingsScreen"};
 function showScreen(name){
   Object.entries(TOP_SCREENS).forEach(([key,id])=>{

@@ -107,7 +107,38 @@
     return true;
   }
 
-  window.RCBridge = { isNative, purchase, restore, init };
+  // Diagnostic : vérifie, sans rien acheter, que StoreKit renvoie bien chaque produit.
+  async function diagnose(){
+    const lines = [];
+    lines.push("Mode natif : " + (isNative() ? "oui" : "NON (mode test web)"));
+    if(!isNative()) return lines;
+    const ok = await init();
+    lines.push("RevenueCat configuré : " + (ok ? "oui" : "NON"));
+    const Purchases = await getPurchasesPlugin();
+    if(!Purchases){ lines.push("Plugin Purchases : ABSENT"); return lines; }
+    try{
+      const sf = await Purchases.getStorefront();
+      lines.push("Boutique Apple : " + ((sf && (sf.countryCode || sf.identifier)) || "?"));
+    }catch(e){ lines.push("Boutique Apple : inconnue (" + describeError(e) + ")"); }
+    try{
+      const r = await Purchases.canMakePayments();
+      lines.push("Achats autorisés : " + (r && r.canMakePayments ? "oui" : "NON"));
+    }catch(e){}
+    const ids = Object.keys(window.PackManager.CATALOG).filter(id=>!window.PackManager.CATALOG[id].free);
+    const pids = ids.map(id=>window.PackManager.productId(id));
+    try{
+      const { products } = await Purchases.getProducts({ productIdentifiers: pids, type: "NON_SUBSCRIPTION" });
+      const found = new Map((products||[]).map(p=>[p.identifier, p]));
+      lines.push("Produits renvoyés par Apple : " + found.size + " / " + pids.length);
+      pids.forEach(pid=>{
+        const p = found.get(pid);
+        lines.push((p ? "✓ " : "✗ ") + pid.replace(/^.*\./,"") + (p ? " — " + (p.priceString || p.price) : " — INTROUVABLE"));
+      });
+    }catch(e){ lines.push("getProducts : ERREUR " + describeError(e)); }
+    return lines;
+  }
+
+  window.RCBridge = { isNative, purchase, restore, init, diagnose };
   if(document.readyState === "loading"){
     document.addEventListener("DOMContentLoaded", init);
   } else {

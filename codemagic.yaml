@@ -13,7 +13,7 @@ workflows:
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.tonstudio.jeudecouple"
       node: 22.11.0
-      xcode: latest
+      xcode: 26.6
       cocoapods: default
     triggering:
       events:
